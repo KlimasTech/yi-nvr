@@ -1,0 +1,8 @@
+services:
+  yi-nvr:
+    build: .
+    container_name: yi-nvr
+    restart: unless-stopped
+    network_mode: host   # FTP pasywny + WebRTC bez NAT-u; porty: 8099 (panel), 2121 (FTP), 30000-30009 (pasv), 8555 (WebRTC)
+    volumes:
+      - /srv/dev-disk-by-uuid-5a6b50e4-89fd-49ca-82f0-13636b3ff25e/yi-nvr:/data

@@ -1,0 +1,419 @@
+<style>
+.seg{display:inline-flex;background:var(--card);border-radius:11px;padding:.18rem;gap:.1rem}
+.seg button{background:transparent;color:var(--tx2);padding:.32rem .8rem;border-radius:9px;font-size:.9rem;font-weight:600}
+.seg button.on{background:var(--card2);color:var(--tx)}
+.bar2{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.2rem 0 .8rem}
+.bar2 .sp2{flex:1}
+.wide{max-width:96rem}
+main.wide{max-width:none}
+.vg{display:grid;gap:.5rem}
+.vg.g1{grid-template-columns:1fr;max-width:70rem;margin:0 auto}
+.vg.g2{grid-template-columns:repeat(2,1fr)}
+.vg.g4{grid-template-columns:repeat(2,1fr)}
+.vg.g6{grid-template-columns:repeat(3,1fr)}
+.vg.g8{grid-template-columns:repeat(4,1fr)}
+@media (max-width:700px){.vg.g2{grid-template-columns:1fr}.vg.g6,.vg.g8{grid-template-columns:repeat(2,1fr)}}
+.tile{position:relative;aspect-ratio:16/9;background:#0b0b0c;border-radius:12px;overflow:hidden;cursor:pointer}
+.tile.empty2{border:1px dashed var(--sep);background:transparent;cursor:default;display:flex;align-items:center;justify-content:center;color:var(--sep);font-size:.85rem}
+.tile video-stream{display:block;position:absolute;inset:0}
+.tile video,#fsv video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+video-stream .mode{visibility:hidden}
+video-stream .info{padding:8px!important;font-size:.8rem}
+.tile video::-webkit-media-controls,.tile video::-webkit-media-controls-enclosure{display:none!important}
+.tl{position:absolute;left:.5rem;bottom:.45rem;z-index:2;font-size:.78rem;font-weight:600;padding:.12rem .55rem;border-radius:999px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);pointer-events:none}
+#fs{position:fixed;inset:0;z-index:55;background:#000;display:flex;flex-direction:column}
+#fs .fb{display:flex;align-items:center;gap:.6rem;padding:calc(.6rem + env(safe-area-inset-top)) .9rem .6rem}
+#fs .fb b{flex:1;font-size:1.05rem}
+#fsv{flex:1;position:relative;min-height:0}
+#fsv video-stream{position:absolute;inset:0;display:block}
+.chips{display:flex;gap:.4rem;overflow-x:auto;padding:.2rem 0 .7rem;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--card);color:var(--tx2);border-radius:999px;padding:.32rem .8rem;font-size:.88rem;font-weight:600;cursor:pointer}
+.chip.on{background:rgba(255,255,255,.16);color:var(--tx)}
+.chip small{opacity:.7;margin-left:.3rem;font-weight:500}
+.ic{flex:none;width:2.2rem;height:2.2rem;border-radius:9px;background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--tx2)}
+.mv{display:flex;align-items:center;gap:.35rem;flex:none}
+.login{max-width:24rem;margin:3rem auto 0}
+.login .card{padding:.2rem 0}
+.login .row input{width:100%!important}
+code{font:.85em ui-monospace,Menlo,Consolas,monospace;background:var(--card2);padding:.05rem .35rem;border-radius:6px;word-break:break-all}
+.res{margin-top:.6rem;font-size:.85rem;color:var(--tx2);min-height:1.2rem;word-break:break-word}
+.res.ok{color:var(--ok)}.res.er{color:var(--er)}
+.sheet img{width:100%;border-radius:12px;display:block}
+.kv{display:flex;justify-content:space-between;gap:.8rem;padding:.55rem .9rem;border-top:1px solid var(--sep);font-size:.9rem}
+.kv:first-child{border-top:0}.kv span:first-child{color:var(--tx2)}.kv span:last-child{text-align:right;word-break:break-all}
+</style>
+<body>
+<header>
+ <div class="top"><div class="brand"><svg class="ico" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2a1 1 0 0 0 .8-.4l.8-1.2A1 1 0 0 1 9.1 4h5.8a1 1 0 0 1 .8.4l.8 1.2a1 1 0 0 0 .8.4h1.2A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.6"/></svg><h1>Yi-nvr</h1></div></div>
+ <nav id="nav"></nav>
+</header>
+<main id="app"></main>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
+<div id="fs" hidden><div class="fb"><b id="fst"></b><button class="sec sm" id="fsf">Pełny ekran</button><button class="sm" id="fsx">Zamknij</button></div><div id="fsv"></div></div>
+<div id="toast"></div>
+<script>
+"use strict";
+var $=function(s,r){return(r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
+var S={role:null,setup:false,vr:false,grid:4,grids:[1,2,4,6,8]};
+var timers=[],tt;
+
+/* ---------- sieć ---------- */
+function api(path,method,body){
+  var o={method:method||"GET",credentials:"same-origin",headers:{}};
+  if(body!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
+  return fetch(path,o).then(function(r){
+    return r.text().then(function(t){
+      var j={};try{j=JSON.parse(t)}catch(e){}
+      if(!r.ok){var e=new Error(j.error||("HTTP "+r.status));e.status=r.status;throw e}
+      return j;
+    });
+  });
+}
+function authFail(e){
+  if(e&&e.status===401){S.role=null;nav();route();return true}
+  if(e&&e.status===403){toast(e.message,1);return true}
+  return false;
+}
+
+/* ---------- UI: toast, arkusz, potwierdzenie ---------- */
+function toast(m,err){var t=$("#toast");t.textContent=m;t.className="on"+(err?" e":"");clearTimeout(tt);tt=setTimeout(function(){t.className=""},err?4500:2200)}
+function sheet(html){$("#sheet").innerHTML=html;$("#ov").classList.add("on")}
+function closeSheet(){$("#ov").classList.remove("on");var v=$("#sheet video");if(v){v.pause();v.removeAttribute("src");v.load()}setTimeout(function(){if(!$("#ov").classList.contains("on"))$("#sheet").innerHTML=""},400)}
+$("#ov").addEventListener("click",function(e){if(e.target===this)closeSheet()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("#fs").hidden)closeFs();else closeSheet()}});
+function ask(txt,ok,danger){
+  return new Promise(function(res){
+    sheet("<p>"+esc(txt)+'</p><div class="acts"><button class="sec" id="n">Anuluj</button><button class="'+(danger?"dng":"")+'" id="y">'+esc(ok||"OK")+"</button></div>");
+    $("#n").onclick=function(){closeSheet();res(false)};
+    $("#y").onclick=function(){closeSheet();res(true)};
+  });
+}
+function fmtSize(b){if(b<1024)return b+" B";var u=["KB","MB","GB","TB"],i=-1;do{b/=1024;i++}while(b>=1024&&i<3);return b.toFixed(b<10?1:0)+" "+u[i]}
+function fmtDate(t){var d=new Date(t*1000);return d.toLocaleDateString("pl-PL")+" "+d.toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit"})}
+function stopTimers(){timers.forEach(clearInterval);timers=[]}
+
+/* ---------- nawigacja ---------- */
+var PAGES=[["podglad","Podgląd","view"],["nagrania","Nagrania","view"],["kamery","Kamery","admin"],["ustawienia","Ustawienia","admin"]];
+var cur="podglad";
+function nav(){
+  var h="";
+  if(S.setup){$("#nav").innerHTML="";return}
+  PAGES.forEach(function(p){h+='<a href="#/'+p[0]+'"'+(p[0]===cur?' class="on"':"")+">"+p[1]+"</a>"});
+  if(S.role==="admin"||(S.role==="view"&&S.vr))h+='<a href="#" id="lo">Wyloguj</a>';
+  else if(S.role==="view")h+='<a href="#" id="li">Zaloguj</a>';
+  $("#nav").innerHTML=h;
+  var lo=$("#lo");if(lo)lo.onclick=function(e){e.preventDefault();api("/api/logout","POST",{}).then(init)};
+  var li=$("#li");if(li)li.onclick=function(e){e.preventDefault();renderLogin("admin")};
+}
+function route(){
+  stopTimers();closeFs(true);
+  var k=(location.hash||"").replace(/^#\/?/,"")||"podglad";
+  var p=PAGES.filter(function(x){return x[0]===k})[0]||PAGES[0];
+  cur=p[0];nav();
+  if(S.setup)return renderSetup();
+  if(S.role===null)return renderLogin("view");
+  if(p[2]==="admin"&&S.role!=="admin")return renderLogin("admin");
+  ({podglad:pgView,nagrania:pgRec,kamery:pgCams,ustawienia:pgSet})[cur]();
+}
+window.addEventListener("hashchange",route);
+function init(){
+  return api("/api/session").then(function(s){
+    S.role=s.role;S.setup=s.setup;S.vr=s.view_required;S.grid=s.grid;S.grids=s.grids;route();
+  }).catch(function(e){$("#app").innerHTML='<div class="empty">Brak połączenia z serwerem: '+esc(e.message)+"</div>"});
+}
+
+/* ---------- logowanie / pierwsze uruchomienie ---------- */
+function renderSetup(){
+  $("#app").className="";
+  $("#app").innerHTML='<div class="login"><h2>Witaj</h2><p class="lead">Ustaw hasło administratora. Chroni ustawienia, kamery i usuwanie nagrań.</p><div class="card">'+
+   '<div class="row"><input type="password" id="p1" placeholder="Hasło (min. 6 znaków)" autocomplete="new-password"></div>'+
+   '<div class="row"><input type="password" id="p2" placeholder="Powtórz hasło" autocomplete="new-password"></div></div>'+
+   '<div class="acts"><button id="go">Zapisz i zaloguj</button><span class="msg" id="m"></span></div></div>';
+  function go(){
+    var a=$("#p1").value;if(a!==$("#p2").value){$("#m").textContent="Hasła się różnią";return}
+    api("/api/setup","POST",{password:a}).then(init).catch(function(e){$("#m").textContent=e.message});
+  }
+  $("#go").onclick=go;$("#p2").onkeydown=function(e){if(e.key==="Enter")go()};$("#p1").focus();
+}
+function renderLogin(need){
+  $("#app").className="";
+  var adm=need==="admin";
+  $("#app").innerHTML='<div class="login"><h2>'+(adm?"Panel administratora":"Zaloguj się")+'</h2><p class="lead">'+(adm?"Ta sekcja wymaga hasła administratora.":"Podaj hasło, aby zobaczyć podgląd.")+'</p><div class="card">'+
+   '<div class="row"><input type="password" id="pw" placeholder="Hasło" autocomplete="current-password"></div></div>'+
+   '<div class="acts"><button id="go">Zaloguj</button><span class="msg" id="m"></span></div></div>';
+  function go(){
+    api("/api/login","POST",{password:$("#pw").value}).then(function(r){
+      if(adm&&r.role!=="admin"){toast("To hasło daje tylko podgląd",1);return init()}
+      init();
+    }).catch(function(e){$("#m").textContent=e.message;$("#pw").select()});
+  }
+  $("#go").onclick=go;$("#pw").onkeydown=function(e){if(e.key==="Enter")go()};$("#pw").focus();
+}
+
+/* ---------- podgląd ---------- */
+var g2rLoaded=null;
+function loadPlayer(){
+  if(!g2rLoaded)g2rLoaded=import("./go2rtc/video-stream.js").catch(function(e){g2rLoaded=null;throw e});
+  return g2rLoaded;
+}
+function mkVideo(id){
+  var v=document.createElement("video-stream");
+  v.mode=localStorage.nvrMode||"webrtc,mse,hls,mjpeg";
+  var u=new URL("go2rtc/api/ws?src="+encodeURIComponent(id),location.href);
+  u.protocol=u.protocol==="https:"?"wss:":"ws:";
+  v.src=u.href;
+  return v;
+}
+function openFs(cam){
+  $("#fst").textContent=cam.name;$("#fs").hidden=false;$("#fsv").innerHTML="";
+  loadPlayer().then(function(){$("#fsv").appendChild(mkVideo(cam.id))});
+}
+function closeFs(quiet){
+  if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
+  $("#fs").hidden=true;$("#fsv").innerHTML="";
+}
+$("#fsx").onclick=function(){closeFs()};
+$("#fsf").onclick=function(){var e=$("#fs");if(document.fullscreenElement)document.exitFullscreen();else if(e.requestFullscreen)e.requestFullscreen()};
+
+function pgView(){
+  var app=$("#app");app.className="wide";
+  app.innerHTML='<div class="sp"></div>';
+  api("/api/cameras").then(function(r){
+    var cams=r.cameras,grid=+localStorage.nvrGrid||S.grid,page=0;
+    if(S.grids.indexOf(grid)<0)grid=4;
+    if(!cams.length){
+      app.innerHTML='<h2>Podgląd</h2><div class="card"><div class="empty">Brak kamer.'+(S.role==="admin"?' <a href="#/kamery">Dodaj pierwszą kamerę</a>':" Administrator musi dodać kamery.")+"</div></div>";
+      return;
+    }
+    function draw(){
+      var pages=Math.max(1,Math.ceil(cams.length/grid));if(page>=pages)page=pages-1;
+      var seg="";S.grids.forEach(function(g){seg+='<button data-g="'+g+'"'+(g===grid?' class="on"':"")+">"+g+"</button>"});
+      var pg=pages>1?'<span class="seg"><button data-p="-1">‹</button><button disabled style="opacity:1;color:var(--tx)">'+(page+1)+" / "+pages+'</button><button data-p="1">›</button></span>':"";
+      var h='<div class="bar2"><span class="seg" title="Siatka">'+seg+'</span>'+pg+'<span class="sp2"></span><span class="lead" style="margin:0;font-size:.85rem">'+cams.length+" "+(cams.length===1?"kamera":"kamer")+"</span></div>";
+      h+='<div class="vg g'+grid+'" id="vg">';
+      var slice=cams.slice(page*grid,page*grid+grid);
+      for(var i=0;i<grid;i++){
+        h+=slice[i]?'<div class="tile" data-i="'+i+'"><span class="tl">'+esc(slice[i].name)+"</span></div>":'<div class="tile empty2">—</div>';
+      }
+      app.innerHTML=h+"</div>";
+      $$("[data-g]",app).forEach(function(b){b.onclick=function(){grid=+b.dataset.g;localStorage.nvrGrid=grid;page=0;draw()}});
+      $$("[data-p]",app).forEach(function(b){b.onclick=function(){page=(page+ +b.dataset.p+pages)%pages;draw()}});
+      loadPlayer().then(function(){
+        $$(".tile[data-i]",app).forEach(function(t){
+          var c=slice[+t.dataset.i];
+          t.insertBefore(mkVideo(localStorage.nvrSub==="1"&&grid>=4&&c.has_sub?c.id+"_sd":c.id),t.firstChild);
+          t.onclick=function(){openFs(c)};
+        });
+      }).catch(function(e){app.insertAdjacentHTML("beforeend",'<div class="note">Nie można załadować odtwarzacza: '+esc(e.message)+"</div>")});
+    }
+    draw();
+  }).catch(function(e){if(!authFail(e))app.innerHTML='<div class="empty">'+esc(e.message)+"</div>"});
+}
+
+/* ---------- nagrania ---------- */
+function pgRec(){
+  var app=$("#app");app.className="";
+  var dir="";
+  function load(){
+    app.innerHTML='<h2>Nagrania</h2><div class="empty"><span class="sp"></span></div>';
+    api("/api/rec?dir="+encodeURIComponent(dir)).then(function(r){
+      var tot=0;r.dirs.forEach(function(d){tot+=d.count});
+      var h='<h2>Nagrania</h2><p class="lead">Pliki wysłane przez kamery na serwer FTP.</p><div class="chips"><span class="chip'+(dir===""?" on":"")+'" data-d="">Wszystkie<small>'+tot+"</small></span>";
+      r.dirs.forEach(function(d){if(d.dir!=="")h+='<span class="chip'+(dir===d.dir?" on":"")+'" data-d="'+esc(d.dir)+'">'+esc(d.name)+"<small>"+d.count+"</small></span>"});
+      h+="</div>";
+      if(!r.items.length)h+='<div class="card"><div class="empty">Brak plików.</div></div>';
+      else{
+        h+='<div class="card list">';
+        r.items.forEach(function(it,i){
+          var ico=it.kind==="video"?"▶":it.kind==="image"?"▣":"•";
+          h+='<div class="it" data-i="'+i+'"><span class="ic">'+ico+'</span><span class="l">'+esc(it.name)+"<small>"+esc(it.dir)+" · "+fmtDate(it.mtime)+" · "+fmtSize(it.size)+'</small></span><span class="chev">›</span></div>';
+        });
+        h+="</div>";
+        if(r.total>r.items.length)h+='<div class="note">Pokazano najnowsze '+r.items.length+" z "+r.total+".</div>";
+      }
+      app.innerHTML=h;
+      $$(".chip",app).forEach(function(c){c.onclick=function(){dir=c.dataset.d;load()}});
+      $$(".it",app).forEach(function(el){el.onclick=function(){openRec(r.items[+el.dataset.i],load)}});
+    }).catch(function(e){if(!authFail(e))app.innerHTML='<div class="empty">'+esc(e.message)+"</div>"});
+  }
+  load();
+}
+function openRec(it,reload){
+  var url="api/rec/file?path="+encodeURIComponent(it.path);
+  var m=it.kind==="video"?'<video controls autoplay playsinline src="'+url+'"></video>':it.kind==="image"?'<img src="'+url+'" alt="">':'<div class="empty">Brak podglądu dla tego typu pliku.</div>';
+  sheet('<p><b>'+esc(it.name)+'</b><br><span class="hint">'+esc(it.dir)+" · "+fmtDate(it.mtime)+" · "+fmtSize(it.size)+"</span></p>"+m+
+    '<div class="acts" style="margin-top:1rem"><a class="btn sec" style="flex:1" href="'+url+'&dl=1">Pobierz</a>'+(S.role==="admin"?'<button class="dng" id="del">Usuń</button>':"")+'<button class="sec" id="cl">Zamknij</button></div>');
+  $("#cl").onclick=closeSheet;
+  var d=$("#del");if(d)d.onclick=function(){
+    ask("Usunąć plik "+it.name+"?","Usuń",1).then(function(ok){
+      if(!ok)return;
+      api("/api/rec/delete","POST",{paths:[it.path]}).then(function(){toast("Usunięto");reload()}).catch(function(e){toast(e.message,1)});
+    });
+  };
+}
+
+/* ---------- kamery ---------- */
+function pgCams(){
+  var app=$("#app");app.className="";
+  app.innerHTML='<h2>Kamery</h2><div class="empty"><span class="sp"></span></div>';
+  api("/api/cameras/full").then(function(r){
+    var L=r.cameras;
+    var h='<h2>Kamery</h2><p class="lead">Dodaj kamerę przez go2rtc kamery z projektu yi-cam albo przez adres RTSP.</p>';
+    if(!L.length)h+='<div class="card"><div class="empty">Nie dodano jeszcze żadnej kamery.</div></div>';
+    else{
+      h+='<div class="card">';
+      L.forEach(function(c,i){
+        var src=c.type==="rtsp"?c.main:c.host+":"+c.port+" · "+c.main.replace(/^\//,"");
+        var off=c.enabled===false;
+        h+='<div class="row" data-i="'+i+'"><span class="l"'+(off?' style="opacity:.55"':"")+'><b>'+esc(c.name)+"</b><small>"+(c.type==="rtsp"?"RTSP":"go2rtc")+(off?" · wyłączona":"")+" · "+esc(src)+"<br>FTP: katalog /"+esc(c.ftp_dir)+'</small></span><span class="mv"><span class="sw" title="Włącz / wyłącz kamerę"><input type="checkbox" data-t="1"'+(off?"":" checked")+'><i></i></span><button class="sec sm" data-m="-1"'+(i===0?" disabled":"")+'>↑</button><button class="sec sm" data-m="1"'+(i===L.length-1?" disabled":"")+'>↓</button><button class="sec sm" data-e="1">Edytuj</button></span></div>';
+      });
+      h+="</div>";
+    }
+    h+='<div class="acts"><button id="add">Dodaj kamerę</button></div>';
+    app.innerHTML=h;
+    $("#add").onclick=function(){camForm(null,pgCams)};
+    $$(".row[data-i]",app).forEach(function(row){
+      var c=L[+row.dataset.i];
+      $("[data-e]",row).onclick=function(){camForm(c,pgCams)};
+      $("[data-t]",row).onchange=function(){
+        var el=this;el.disabled=true;
+        api("/api/cameras/"+c.id+"/toggle","POST",{enabled:el.checked}).then(function(){toast(el.checked?"Kamera włączona":"Kamera wyłączona");pgCams()}).catch(function(e){el.checked=!el.checked;el.disabled=false;toast(e.message,1)});
+      };
+      $$("[data-m]",row).forEach(function(b){b.onclick=function(){api("/api/cameras/"+c.id+"/move","POST",{dir:+b.dataset.m}).then(pgCams).catch(function(e){toast(e.message,1)})}});
+    });
+  }).catch(function(e){if(!authFail(e))app.innerHTML='<div class="empty">'+esc(e.message)+"</div>"});
+}
+function camForm(c,done){
+  var isNew=!c;c=c||{type:"go2rtc",name:"",host:"",port:1984,main:"cam_hd",sub:"cam",user:"",has_pass:false,enabled:true};
+  function row(lab,hint,html,cls){return '<div class="row f'+(cls?" "+cls:"")+'"><span class="l">'+esc(lab)+(hint?"<small>"+esc(hint)+"</small>":"")+"</span>"+html+"</div>"}
+  function inp(k,v,ph,type){return '<input type="'+(type||"text")+'" data-k="'+k+'" value="'+esc(v)+'" placeholder="'+esc(ph||"")+'" autocomplete="off" autocapitalize="off" spellcheck="false">'}
+  function sw(k,on){return '<span class="sw"><input type="checkbox" data-k="'+k+'"'+(on?" checked":"")+"><i></i></span>"}
+  function body(){
+    var t=$("#ct").value,h="";
+    if(t==="rtsp"){
+      h+=row("Adres RTSP","np. rtsp://192.168.1.10:554/stream1",inp("main",c.type==="rtsp"?c.main:"","rtsp://…"));
+      h+=row("Adres RTSP – niska jakość","Opcjonalnie, używany w siatce 4+",inp("sub",c.type==="rtsp"?c.sub:"","rtsp://…"));
+    }else{
+      h+=row("Adres kamery","IP kamery z włączonym go2rtc (GO2RTC_WEB)",inp("host",c.host,"10.10.4.28"));
+      h+=row("Port go2rtc","Domyślnie 1984",inp("port",c.port||1984,"1984","number"));
+      h+=row("Strumień główny","Nazwa w go2rtc kamery (cam_hd = wysoka jakość)",inp("main",c.type==="go2rtc"?c.main:"cam_hd","cam_hd"));
+      h+=row("Strumień niskiej jakości","Opcjonalnie, używany w siatce 4+",inp("sub",c.type==="go2rtc"?c.sub:"cam","cam"));
+    }
+    h+=row("Użytkownik","Puste dla go2rtc yi-cam (bez logowania)",inp("user",c.user,"admin"));
+    h+=row("Hasło",c.has_pass?"Zapisane – zostaw puste, aby nie zmieniać":"",inp("pass","",c.has_pass?"(bez zmian)":"","password"));
+    $("#cb").innerHTML=h;
+  }
+  sheet('<h3 style="margin:0 0 .6rem">'+(isNew?"Nowa kamera":"Edycja kamery")+'</h3><div class="card">'+
+    row("Włączona","Wyłączona kamera jest ukryta w podglądzie",sw("enabled",c.enabled!==false))+
+    row("Nazwa","",inp("name",c.name,"np. Salon"))+
+    row("Typ","",'<select id="ct"><option value="go2rtc">go2rtc (kamera yi-cam)</option><option value="rtsp">RTSP (adres URL)</option></select>')+
+    '<div id="cb"></div></div><div class="res" id="res"></div>'+
+    '<div class="acts"><button class="sec" id="tst">Testuj</button><button id="sv">Zapisz</button><button class="sec" id="cl">Anuluj</button>'+(isNew?"":'<button class="dng" id="rm">Usuń</button>')+"</div>");
+  $("#ct").value=c.type;body();
+  $("#ct").onchange=body;
+  function collect(){
+    var d={type:$("#ct").value};
+    $$("#sheet [data-k]").forEach(function(i){d[i.dataset.k]=i.type==="checkbox"?i.checked:i.value});
+    if(!isNew)d.id=c.id;
+    return d;
+  }
+  $("#cl").onclick=closeSheet;
+  $("#tst").onclick=function(){
+    var r=$("#res");r.className="res";r.innerHTML='<span class="sp"></span> Łączenie z kamerą…';
+    api("/api/cameras/test","POST",collect()).then(function(x){r.className="res "+(x.ok?"ok":"er");r.textContent=(x.ok?"✓ ":"✗ ")+x.detail}).catch(function(e){r.className="res er";r.textContent=e.message});
+  };
+  $("#sv").onclick=function(){
+    var d=collect();
+    api(isNew?"/api/cameras":"/api/cameras/"+c.id,isNew?"POST":"PUT",d).then(function(){closeSheet();toast("Zapisano");done()}).catch(function(e){var r=$("#res");r.className="res er";r.textContent=e.message});
+  };
+  var rm=$("#rm");if(rm)rm.onclick=function(){
+    ask("Usunąć kamerę „"+c.name+"”? Nagrania w katalogu /"+c.ftp_dir+" zostaną zachowane.","Usuń",1).then(function(ok){
+      if(ok)api("/api/cameras/"+c.id,"DELETE").then(function(){toast("Usunięto");done()}).catch(function(e){toast(e.message,1)});
+    });
+  };
+}
+
+/* ---------- ustawienia ---------- */
+function pgSet(){
+  var app=$("#app");app.className="";
+  app.innerHTML='<h2>Ustawienia</h2><div class="empty"><span class="sp"></span></div>';
+  api("/api/settings").then(function(s){
+    function row(lab,hint,html,cls){return '<div class="row f'+(cls?" "+cls:"")+'"><span class="l">'+esc(lab)+(hint?"<small>"+esc(hint)+"</small>":"")+"</span>"+html+"</div>"}
+    function inp(k,v,type,ph){return '<input type="'+(type||"text")+'" data-k="'+k+'" value="'+esc(v)+'"'+(ph?' placeholder="'+esc(ph)+'"':"")+' autocomplete="off" autocapitalize="off" spellcheck="false">'}
+    function sw(k,on){return '<span class="sw"><input type="checkbox" data-k="'+k+'"'+(on?" checked":"")+"><i></i></span>"}
+    var f=s.ftp,h='<h2>Ustawienia</h2>';
+    h+='<h3>Dostęp</h3><div class="card">'+
+      row("Hasło do podglądu","Gdy wyłączone, podgląd i nagrania są otwarte bez logowania",sw("view_required",s.auth.view_required))+
+      row("Nowe hasło podglądu",s.auth.view_set?"Ustawione":"Nie ustawione",inp("view_new","","password","min. 4 znaki"))+
+      '<div class="row"><span class="l"></span><button class="sec sm" id="vset">Ustaw</button><button class="dng sm" id="vclr"'+(s.auth.view_set?"":" disabled")+'>Usuń hasło</button></div>'+
+      "</div>";
+    h+='<div class="card" style="margin-top:.9rem">'+
+      row("Obecne hasło administratora","",inp("admin_current","","password"))+
+      row("Nowe hasło administratora","",inp("admin_new","","password","min. 6 znaków"))+
+      '<div class="row"><span class="l"></span><button class="sec sm" id="aset">Zmień hasło administratora</button></div></div>';
+    h+='<h3>Serwer FTP dla kamer</h3><div class="card" id="ftp">'+
+      row("Włączony","",sw("enabled",f.enabled))+
+      row("Port","",inp("port",f.port,"number"))+
+      row("Użytkownik","",inp("user",f.user))+
+      row("Hasło","",'<span style="display:flex;gap:.4rem;width:min(16rem,52%)">'+inp("pass",f.pass,"password").replace('<input','<input style="width:100%"')+'<button class="sec sm" id="eye" type="button">Pokaż</button></span>')+
+      row("Porty pasywne od","",inp("pasv_min",f.pasv_min,"number"))+
+      row("Porty pasywne do","",inp("pasv_max",f.pasv_max,"number"))+
+      row("Adres publiczny (pasywny)","Tylko gdy serwer jest za NAT",inp("public_ip",f.public_ip,"text","puste = bez zmian"))+
+      '</div><div class="note" id="ftpinfo"></div>';
+    h+='<h3>Nagrania</h3><div class="card" id="ret">'+
+      row("Usuwaj starsze niż (dni)","0 = nie usuwaj",inp("days",s.retention.days,"number"))+
+      row("Limit miejsca (GB)","0 = bez limitu; najstarsze są usuwane pierwsze",inp("max_gb",s.retention.max_gb,"number"))+
+      '<div class="m"><div class="t"><b>Zajęte miejsce</b><span id="du">…</span></div><div class="bar"><i id="dub"></i></div></div></div>';
+    h+='<h3>Podgląd</h3><div class="card">'+row("Domyślna siatka","Dla nowych przeglądarek",'<select id="gsel">'+S.grids.map(function(g){return'<option value="'+g+'"'+(g===s.grid?" selected":"")+">"+g+" "+(g===1?"kamera":"kamery")+"</option>"}).join("")+"</select>")+"</div>";
+    h+='<div class="acts"><button id="save">Zapisz FTP i nagrania</button><span class="msg" id="msg"></span></div>';
+    h+='<h3>Stan</h3><div class="card" id="stat"><div class="empty"><span class="sp"></span></div></div>';
+    app.innerHTML=h;
+    function val(root,k){var e=$('[data-k="'+k+'"]',root);return e.type==="checkbox"?e.checked:e.value}
+    $("#eye").onclick=function(){var e=$('#ftp [data-k="pass"]');e.type=e.type==="password"?"text":"password";this.textContent=e.type==="password"?"Pokaż":"Ukryj"};
+    $('[data-k="view_required"]').onchange=function(){
+      var el=this;api("/api/auth","PUT",{view_required:el.checked}).then(function(){toast(el.checked?"Podgląd wymaga hasła":"Podgląd bez hasła")}).catch(function(e){el.checked=!el.checked;toast(e.message,1)});
+    };
+    $("#vset").onclick=function(){
+      api("/api/auth","PUT",{view_new:val(app,"view_new")}).then(function(){toast("Hasło podglądu ustawione");pgSet()}).catch(function(e){toast(e.message,1)});
+    };
+    $("#vclr").onclick=function(){ask("Usunąć hasło podglądu? Podgląd stanie się otwarty.","Usuń",1).then(function(ok){if(ok)api("/api/auth","PUT",{view_new:""}).then(function(){toast("Hasło podglądu usunięte");pgSet()}).catch(function(e){toast(e.message,1)})})};
+    $("#aset").onclick=function(){
+      api("/api/auth","PUT",{admin_current:val(app,"admin_current"),admin_new:val(app,"admin_new")}).then(function(){toast("Hasło administratora zmienione");pgSet()}).catch(function(e){toast(e.message,1)});
+    };
+    $("#gsel").onchange=function(){api("/api/settings","PUT",{grid:+this.value}).then(function(){S.grid=+$("#gsel").value;toast("Zapisano")}).catch(function(e){toast(e.message,1)})};
+    $("#save").onclick=function(){
+      var ftp={},ret={};
+      ["enabled","port","user","pass","pasv_min","pasv_max","public_ip"].forEach(function(k){ftp[k]=val($("#ftp"),k)});
+      ["days","max_gb"].forEach(function(k){ret[k]=val($("#ret"),k)});
+      api("/api/settings","PUT",{ftp:ftp,retention:ret}).then(function(){toast("Zapisano");ftpInfo(ftp);refresh()}).catch(function(e){$("#msg").textContent=e.message;toast(e.message,1)});
+    };
+    function ftpInfo(f){
+      $("#ftpinfo").innerHTML="W kamerze ustaw: serwer <code>"+esc(location.hostname)+"</code>, port <code>"+esc(f.port)+"</code>, użytkownik <code>"+esc(f.user)+"</code>, tryb pasywny, katalog = katalog FTP kamery z zakładki Kamery.";
+    }
+    ftpInfo(f);
+    function refresh(){
+      api("/api/status").then(function(x){
+        var pct=x.disk_total?Math.min(100,x.rec_bytes/x.disk_total*100):0;
+        $("#du").textContent=fmtSize(x.rec_bytes)+" · wolne "+fmtSize(x.disk_free)+" z "+fmtSize(x.disk_total);
+        var b=$("#dub");b.style.width=Math.max(pct,x.rec_bytes?1:0)+"%";b.className=pct>85?"e":pct>70?"w":"";
+        var ev=x.ftp.events.map(function(e){return esc(e.path)+" ("+fmtSize(e.size)+") "+fmtDate(e.t)}).join("<br>")||"—";
+        $("#stat").innerHTML=
+          '<div class="kv"><span>go2rtc</span><span>'+(x.go2rtc?"działa":"nie działa")+"</span></div>"+
+          '<div class="kv"><span>Serwer FTP</span><span>'+(x.ftp.listening?"nasłuchuje":(x.ftp.error?esc(x.ftp.error):"wyłączony"))+"</span></div>"+
+          '<div class="kv"><span>Kamery</span><span>'+x.cameras+"</span></div>"+
+          '<div class="kv"><span>Plików w nagraniach</span><span>'+x.files+"</span></div>"+
+          '<div class="kv"><span>Ostatnie wgrania FTP</span><span>'+ev+"</span></div>"+
+          '<div class="kv"><span>Wersja</span><span>'+esc(x.version)+"</span></div>";
+      }).catch(function(e){authFail(e)});
+    }
+    refresh();timers.push(setInterval(refresh,5000));
+  }).catch(function(e){if(!authFail(e))app.innerHTML='<div class="empty">'+esc(e.message)+"</div>"});
+}
+
+init();
+</script>
+</body>
+</html>
